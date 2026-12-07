@@ -148,6 +148,8 @@ export interface BrowserState {
   tabs: Record<string, TabInfo>;
   archive: ArchivedTab[];
   sidebarVisible: boolean;
+  /** Show the address and navigation controls above the page instead of in the sidebar. */
+  addressBarTop?: boolean;
   window?: WindowBounds;
   theme?: 'system' | 'light' | 'dark';
   /** Links that leave a pinned tab or favorite open in Peek. Default on. */
@@ -316,6 +318,7 @@ export interface SettingsView {
   peekPinnedLinks: boolean;
   peekShiftClick: boolean;
   monochromeIcons: boolean;
+  addressBarTop: boolean;
   shortcuts: ShortcutInfo[];
   /** Set after recording a shortcut another command had, which lost it. */
   notice?: string;

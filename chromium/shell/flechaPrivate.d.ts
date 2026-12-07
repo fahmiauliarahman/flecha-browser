@@ -14,10 +14,12 @@
  *  - sidebar 'floating': frame view = FLOAT_MARGIN + SIDEBAR + FLOAT_SHADOW (10 + 260 + 28)
  *                        wide, over the page; page area as 'hidden'. Traffic lights shown at
  *                        (16 + 10, 18 + 10).
+ *  - topBar: true:      frame view spans the window; the page begins below the 44px address
+ *                        row and mouse input below it goes to the page outside the sidebar.
  *  - overlay: true:      frame view covers the whole window (command bar, Peek, tour, tab
  *                        drag); the page area doesn't move.
- * The frame view stays above the page; its transparent pixels show the page beneath but
- * still take the mouse within the view's bounds, as in Electron.
+ * The frame view stays above the page; its transparent pixels show the page beneath.
+ * With topBar on, input below the row passes through outside the sidebar unless an overlay is open.
  */
 declare namespace chrome.flechaPrivate {
   type SidebarMode = 'docked' | 'hidden' | 'floating';
@@ -25,6 +27,8 @@ declare namespace chrome.flechaPrivate {
   interface FrameState {
     sidebar: SidebarMode;
     overlay: boolean;
+    /** Address and navigation controls above the page; false keeps them in the sidebar. */
+    topBar?: boolean;
     /** The window's colour behind the page area (the Space tint), as #rrggbb. */
     background: string;
   }

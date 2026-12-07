@@ -14,6 +14,7 @@ export const SHORTCUTS = [
   { id: 'hardReload', group: 'Getting around', label: 'Hard reload', keys: 'CmdOrCtrl+Shift+R' },
   { id: 'find', group: 'Getting around', label: 'Find in page', keys: 'CmdOrCtrl+F' },
   { id: 'toggleSidebar', group: 'Getting around', label: 'Show or hide the sidebar', keys: 'CmdOrCtrl+S' },
+  { id: 'toggleAddressBar', group: 'Getting around', label: 'Move address bar to top or sidebar', keys: 'CmdOrCtrl+Shift+D' },
   { id: 'settings', group: 'Getting around', label: 'Settings', keys: 'CmdOrCtrl+,' },
   // Cmd, not CmdOrCtrl: these are the keys macOS has for it, and Ctrl+` stays free on Linux.
   { id: 'nextWindow', group: 'Getting around', label: 'Next window', keys: 'Cmd+`' },

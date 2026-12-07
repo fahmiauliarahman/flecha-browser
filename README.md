@@ -39,6 +39,7 @@ It is a Chromium 158 fork rather than an Electron app because Google blocks sign
 
 - ⌘T for a new tab, ⌘L for the current one; it searches open tabs, the archive and history
 - Developer shortcuts: `gh owner/repo`, `gh 123` (in the current tab's repo), `npm react`, `mdn grid`, `caniuse :has`, `so ...`, and `env`
+- Move the address and navigation controls above the page or back to the sidebar in Settings › Appearance, or with ⌘⇧D (⌘D still pins a tab)
 - Paste a JWT or a Unix timestamp to decode it in place
 - Type `boost` to open the Boosts page
 

@@ -16,6 +16,88 @@
   -webkit-app-region: no-drag;
 }
 
+/* The browser frame reserves this 44px strip above the page. The controls are
+   moved here from the sidebar only in framed windows (app.ts). */
+#topbar {
+  position: fixed;
+  inset: 0 8px auto var(--sidebar);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  padding: 4px 8px;
+  background: var(--space-color, #cdd9f7);
+  -webkit-app-region: drag;
+}
+
+#topbar[hidden] {
+  display: none;
+}
+
+#topbar button,
+#topbar #urlbar-wrap {
+  -webkit-app-region: no-drag;
+}
+
+#topbar button:not(:disabled) {
+  cursor: pointer;
+}
+
+#topbar button:focus-visible {
+  outline-color: var(--text);
+}
+
+#topbar .icon-button {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+
+#topbar .icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+#topbar #urlbar-wrap {
+  flex: 1;
+  min-width: 0;
+  margin-left: 6px;
+}
+
+body[data-sidebar='hidden'] #topbar {
+  left: 8px;
+}
+
+body[data-sidebar='floating'] #topbar {
+  left: calc(var(--sidebar) + 38px);
+}
+
+@media (max-width: 540px) {
+  body:not([data-sidebar='hidden']) #topbar #btn-back,
+  body:not([data-sidebar='hidden']) #topbar #btn-forward {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  body:not([data-sidebar='hidden']) #topbar #btn-reload {
+    display: none;
+  }
+}
+
+/* Site controls must stay reachable even when the sidebar is hidden. */
+body[data-address-bar='top'] #site-panel {
+  position: fixed;
+  top: 44px;
+  right: 8px;
+  bottom: auto;
+  left: auto;
+  width: min(260px, calc(100vw - 16px));
+  max-height: calc(100vh - 52px);
+  overflow-y: auto;
+}
+
 [data-surface='newtab'] #sidebar,
 [data-surface='newtab'] #edge {
   display: none;

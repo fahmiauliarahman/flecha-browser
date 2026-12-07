@@ -42,7 +42,7 @@ const STATE_KEY = 'state';
 const LIVE_KEY = 'live';
 const ARCHIVE_ALARM = 'archive-stale';
 /** Shortcuts that mean the same in a Flechinha as in a main window: they are about no window's tabs. */
-const ANYWHERE: ReadonlySet<string> = new Set(['settings', 'shortcuts', 'newFlechinha']);
+const ANYWHERE: Record<string, true> = { settings: true, shortcuts: true, newFlechinha: true, toggleAddressBar: true };
 
 const live = new Map<string, number>();
 const flechaIdFor = (chromeId: number) => [...live].find(([, c]) => c === chromeId)?.[0];
@@ -202,7 +202,7 @@ async function start() {
     const sidebar: chrome.flechaPrivate.SidebarMode = store.state.sidebarVisible ? 'docked' : frame.sidebarPeek ? 'floating' : 'hidden';
     // The frame covers the whole window while it draws over the page.
     const overlay = frame.paletteOpen || frame.tabDragging || frame.overlays.size > 0 || !store.state.onboarded;
-    broadcast('frame', { sidebar, overlay });
+    broadcast('frame', { sidebar, overlay, topBar: store.state.addressBarTop === true });
   }
   const hasFrame = () => typeof chrome.flechaPrivate?.setFrame === 'function';
   /** During the welcome tour, a shortcut is reported to it instead of acting. Returns whether it was. */
@@ -1108,6 +1108,7 @@ async function start() {
     // here instead, whatever module draws Flecha's find bar handles this command.
     find: () => call('find'),
     toggleSidebar: () => call('toggleSidebar'),
+    toggleAddressBar: () => store.setPreferences({ addressBarTop: !store.state.addressBarTop }),
     settings: () => showSettings(),
     nextWindow: () => cycleWindow(1),
     previousWindow: () => cycleWindow(-1),
@@ -1230,7 +1231,7 @@ async function start() {
       // about no window in particular (ANYWHERE) run as they do elsewhere, and the rest, about
       // tabs and Spaces, do nothing there. The browser is asked: it opens the Flechinhas for
       // links from other apps itself, without telling the shell.
-      if (!ANYWHERE.has(command) && (await isFlechinhaWindow(windowId))) return broadcast('flechinha:command', windowId, command);
+      if (!Object.hasOwn(ANYWHERE, command) && (await isFlechinhaWindow(windowId))) return broadcast('flechinha:command', windowId, command);
       // The Peek of the window the keys were pressed in, which need not be the main one.
       if (command === 'openPeekAsTab') return void call('promotePeek', windowId);
       // A Peek is in front but isn't a tab: shortcuts about the page go to it, never to the

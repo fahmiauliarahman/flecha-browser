@@ -42,7 +42,7 @@ on('site-icons', (icons: Record<string, string>) => {
 });
 
 // The frame page lays its window out: the background says how, this page adds the colour.
-let frameState: { sidebar: chrome.flechaPrivate.SidebarMode; overlay: boolean } | undefined;
+let frameState: { sidebar: chrome.flechaPrivate.SidebarMode; overlay: boolean; topBar: boolean } | undefined;
 const windowId = surface === 'window' && framed ? chrome.flechaPrivate.getWindowId() : undefined;
 let appliedSidebar: chrome.flechaPrivate.SidebarMode | undefined;
 let frameDelay: ReturnType<typeof setTimeout> | undefined;

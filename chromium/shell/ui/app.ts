@@ -18,8 +18,45 @@ declare global {
 
 const api = window.flecha;
 /** Where this page is shown: the Electron window (unset), or the Chromium build's side panel or new tab page. */
-const surface = document.documentElement.dataset.surface as 'panel' | 'newtab' | undefined;
+const surface = document.documentElement.dataset.surface as 'window' | 'panel' | 'newtab' | undefined;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+// One set of navigation controls serves either placement; the panel fallback stays in the sidebar.
+const topbar = surface === 'window' && 'frame' in document.documentElement.dataset ? document.createElement('div') : undefined;
+if (topbar) {
+  topbar.id = 'topbar';
+  topbar.hidden = true;
+  topbar.setAttribute('role', 'group');
+  topbar.setAttribute('aria-label', 'Browser navigation');
+  document.body.insertBefore(topbar, $('sidebar'));
+}
+let shownAddressBarTop: boolean | undefined;
+function showAddressBar(top: boolean) {
+  if (!topbar || shownAddressBarTop === top) return;
+  if (shownAddressBarTop !== undefined) $('site-panel').hidden = true;
+  shownAddressBarTop = top;
+  topbar.hidden = !top;
+  document.body.dataset.addressBar = top ? 'top' : 'sidebar';
+  const sidebar = $('sidebar');
+  const toolbar = sidebar.querySelector('.toolbar')!;
+  const target = top ? topbar : toolbar;
+  for (const id of ['btn-sidebar', 'btn-back', 'btn-forward', 'btn-reload']) {
+    const button = $(id);
+    if (top) button.setAttribute('aria-label', button.dataset.tip!);
+    target.append(button);
+  }
+  const urlbar = $('urlbar-wrap');
+  if (top) {
+    topbar.append(urlbar);
+    for (const id of ['urlbar', 'btn-copy-link', 'btn-site']) {
+      const button = $(id);
+      button.setAttribute('aria-label', button.dataset.tip!);
+    }
+    document.body.append($('site-panel'));
+  } else {
+    toolbar.after(urlbar);
+    sidebar.insertBefore($('site-panel'), $('space-editor'));
+  }
+}
 const DRAG_TYPE = 'application/x-flecha-tab';
 /** A pinned folder being dragged (its id); it lands among the pinned tabs only. */
 const FOLDER_DRAG_TYPE = 'application/x-flecha-folder';
@@ -136,6 +173,7 @@ function render(s: UiState) {
 
   ($('btn-back') as HTMLButtonElement).disabled = !s.nav.canGoBack;
   ($('btn-forward') as HTMLButtonElement).disabled = !s.nav.canGoForward;
+  showAddressBar(s.addressBarTop === true);
 
   showSidebarMode(s.sidebarMode);
   if (s.sidebarMode !== 'floating') $('sidebar').classList.remove('peek-leaving');
@@ -151,6 +189,7 @@ function render(s: UiState) {
   }
   const toggle = $('btn-sidebar');
   toggle.dataset.tip = s.sidebarMode === 'floating' ? 'Keep sidebar open' : 'Hide sidebar';
+  toggle.setAttribute('aria-label', toggle.dataset.tip);
   renderUrlbar(s, active);
   // In the Chromium build the sidebar and the new tab page are separate pages: the sidebar
   // never draws the empty state, the new tab page always does.

@@ -1,0 +1,284 @@
+--- a/chrome/browser/flecha/flecha_frame_host.h
++++ b/chrome/browser/flecha/flecha_frame_host.h
+@@ -49,4 +49,6 @@
+ // The gap around the page area.
+ inline constexpr int kFlechaGap = 8;
++// The optional address row above a normal Flecha window's page.
++inline constexpr int kFlechaToolbarHeight = 44;
+ // The corner radius of a Flecha window on macOS (measured).
+ inline constexpr float kFlechaWindowCornerRadius = 20;
+@@ -83,5 +85,7 @@
+   Sidebar sidebar = Sidebar::kDocked;
+   bool overlay = false;
+   SkColor background = SkColorSetRGB(0xe9, 0xec, 0xf2);
++  // The address row runs above the page, instead of in the sidebar.
++  bool top_bar = false;
+   // A Flechinha window: the browser sets this, never setFrame().
+   bool flechinha = false;
+@@ -91,15 +95,20 @@
+   // The frame view's width, from the window's left edge.
+   int FrameWidth(int window_width) const {
+-    if (overlay || flechinha) {
++    if (overlay || flechinha || top_bar) {
+       return window_width;
+     }
++    return std::min(window_width, SidebarInputWidth());
++  }
++
++  // The sidebar's pointer region, including its hidden hover strip or
++  // floating sidebar shadow. Used below an enabled address row.
++  int SidebarInputWidth() const {
+     switch (sidebar) {
+       case Sidebar::kDocked:
+-        return std::min(window_width, kFlechaSidebarWidth);
++        return kFlechaSidebarWidth;
+       case Sidebar::kHidden:
+-        return std::min(window_width, kFlechaEdgeWidth);
++        return kFlechaEdgeWidth;
+       case Sidebar::kFloating:
+-        return std::min(window_width, kFlechaFloatMargin + kFlechaSidebarWidth +
+-                                          kFlechaFloatShadow);
++        return kFlechaFloatMargin + kFlechaSidebarWidth + kFlechaFloatShadow;
+     }
+   }
+@@ -116,6 +125,7 @@
+     // In fullscreen with the sidebar hidden or floating, the page fills the
+     // screen edge to edge, square, as in Arc (the layout drops its corners).
+     if (fullscreen && !flechinha && sidebar != Sidebar::kDocked) {
+-      return gfx::Insets();
++      return top_bar ? gfx::Insets::TLBR(kFlechaToolbarHeight, 0, 0, 0)
++                     : gfx::Insets();
+     }
+     if (flechinha) {
+@@ -125,5 +135,5 @@
+     }
+     return gfx::Insets::TLBR(
+-        kFlechaGap,
++        top_bar ? kFlechaToolbarHeight : kFlechaGap,
+         sidebar == Sidebar::kDocked ? kFlechaSidebarWidth : kFlechaGap,
+         kFlechaGap, kFlechaGap);
+--- a/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
++++ b/chrome/browser/extensions/api/flecha_private/flecha_private_api.cc
+@@ -487,6 +487,7 @@
+       return RespondNow(BadMessage());
+   }
+   state.overlay = params->state.overlay;
++  state.top_bar = params->state.top_bar.value_or(false);
+   std::optional<SkColor> background = ParseColor(params->state.background);
+   if (!background) {
+     return RespondNow(Error(kBadColorError));
+--- a/chrome/common/extensions/api/flecha_private.idl
++++ b/chrome/common/extensions/api/flecha_private.idl
+@@ -88,5 +88,8 @@
+     // The frame page covers the whole window (command bar, Peek, tour, tab
+     // drag); the page area doesn't move.
+     boolean overlay;
++    // Move address/navigation controls above the page instead of the
++    // sidebar.
++    optional boolean topBar;
+     // The window's colour behind the page area, as #rrggbb.
+     DOMString background;
+--- a/chrome/browser/ui/views/frame/flecha_frame_view.h
++++ b/chrome/browser/ui/views/frame/flecha_frame_view.h
+@@ -24,1 +24,2 @@
+ #include "ui/views/view_tracker.h"
++#include "ui/views/view_targeter_delegate.h"
+@@ -35,3 +36,10 @@
+ void SetFlechaDragAreasClickable(views::Widget* widget, bool clickable);
+ 
++// Native Cocoa WebContents views sit above the tab's native view. Let AppKit
++// hit-test through the frame below the top row and outside the sidebar.
++// A no-op off macOS.
++void SetFlechaFrameInput(views::Widget* widget,
++                         content::WebContents* contents,
++                         int sidebar_width);
++
+ // Flecha's window frame (see flecha_frame_host.h): the shell's frame page,
+@@ -50,3 +58,4 @@
+ class FlechaFrameView : public views::WebView,
+                         public FlechaFrameHost,
+-                        public extensions::ExtensionRegistryObserver {
++                        public extensions::ExtensionRegistryObserver,
++                        public views::ViewTargeterDelegate {
+@@ -98,4 +107,7 @@
+   gfx::Size CalculatePreferredSize(
+       const views::SizeBounds& available_size) const override;
+   void AddedToWidget() override;
+   void RemovedFromWidget() override;
++  // views::ViewTargeterDelegate: Views/Aura must also skip the transparent area.
++  bool DoesIntersectRect(const views::View* target,
++                         const gfx::Rect& rect) const override;
+@@ -163,3 +175,6 @@
+   void ApplyState();
+ 
++  // Keep native Cocoa hit-testing in sync with frame visibility and Peek.
++  void UpdateFrameInput();
++
+   // Takes Flecha's shortcuts (FlechaFrameHost::Shortcuts()) at the window's
+--- a/chrome/browser/ui/views/frame/flecha_frame_view.cc
++++ b/chrome/browser/ui/views/frame/flecha_frame_view.cc
+@@ -36,4 +36,5 @@
+ #include "ui/views/controls/webview/web_contents_set_background_color.h"
+ #include "ui/views/focus/focus_manager.h"
++#include "ui/views/view_targeter.h"
+ 
+ namespace {
+@@ -250,4 +251,7 @@
+ void SetFlechaTrafficLights(views::Widget* widget,
+                             const FlechaFrameState* state) {}
+ void SetFlechaDragAreasClickable(views::Widget* widget, bool clickable) {}
++void SetFlechaFrameInput(views::Widget* widget,
++                         content::WebContents* contents,
++                         int sidebar_width) {}
+ #endif
+@@ -296,4 +300,5 @@
+ FlechaFrameView::FlechaFrameView(BrowserView* browser_view)
+     : views::WebView(browser_view->browser()->GetProfile()), browser_view_(browser_view) {
++  SetEventTargeter(std::make_unique<views::ViewTargeter>(this));
+   // Stays hidden until the shell is loaded and the frame page opens.
+   SetVisible(false);
+@@ -437,4 +442,5 @@
+ void FlechaFrameView::RemovedFromWidget() {
+   UnregisterShortcuts();
++  SetFlechaFrameInput(GetWidget(), nullptr, 0);
+   views::WebView::RemovedFromWidget();
+ }
+@@ -476,3 +476,14 @@
+ }
+ 
++bool FlechaFrameView::DoesIntersectRect(const views::View* target,
++                                        const gfx::Rect& rect) const {
++  if (target != this || !state_.top_bar || state_.flechinha ||
++      state_.overlay || HasPeek()) {
++    return views::ViewTargeterDelegate::DoesIntersectRect(target, rect);
++  }
++  return views::ViewTargeterDelegate::DoesIntersectRect(target, rect) &&
++         (rect.y() < kFlechaToolbarHeight ||
++          rect.x() < state_.SidebarInputWidth());
++}
++
+ bool FlechaFrameView::IsFlechinha() const {
+@@ -482,5 +482,6 @@
+   // The frame covers the window while a Peek is open: it draws the backdrop
+   // and Peek's toolbar.
+   PreferredSizeChanged();
+   browser_view_->InvalidateLayout();
++  UpdateFrameInput();
+   peek_view->RequestFocus();
+@@ -499,4 +499,5 @@
+   peek_.reset();
+   PreferredSizeChanged();
+   browser_view_->InvalidateLayout();
++  UpdateFrameInput();
+   SendPeekChanged();
+@@ -516,4 +516,5 @@
+   peek_.reset();
+   PreferredSizeChanged();
+   browser_view_->InvalidateLayout();
++  UpdateFrameInput();
+   SendPeekChanged();
+@@ -554,7 +554,13 @@
+   }
+   if (bounds().Contains(point)) {
+     const gfx::Point local = point - bounds().OffsetFromOrigin();
+-    return draggable_region_.contains(local.x(), local.y()) ? HTCAPTION
+-                                                            : HTCLIENT;
++    // Transparent frame: outside the address row and the sidebar, let the
++    // page/background handle clicks and its own drag region.
++    if (!state_.top_bar || state_.flechinha || state_.overlay || HasPeek() ||
++        local.y() < kFlechaToolbarHeight ||
++        local.x() < state_.SidebarInputWidth()) {
++      return draggable_region_.contains(local.x(), local.y()) ? HTCAPTION
++                                                              : HTCLIENT;
++    }
+   }
+   // The window background around the page area moves the window, as a title
+@@ -733,4 +733,13 @@
+   browser_view_->InvalidateLayout();
+   // The traffic lights sit in the frame page's toolbar row, and go with it.
+   SetFlechaTrafficLights(GetWidget(), IsActive() ? &state_ : nullptr);
++  UpdateFrameInput();
++}
++
++void FlechaFrameView::UpdateFrameInput() {
++  SetFlechaFrameInput(
++      GetWidget(),
++      IsActive() && state_.top_bar && !state_.flechinha ? frame_contents_.get()
++                                                       : nullptr,
++      state_.overlay || HasPeek() ? kOverlayWidth : state_.SidebarInputWidth());
+ }
+--- a/chrome/browser/ui/views/frame/flecha_frame_view_mac.mm
++++ b/chrome/browser/ui/views/frame/flecha_frame_view_mac.mm
+@@ -9,4 +9,5 @@
+ #import <AppKit/AppKit.h>
+ 
+ #import "components/remote_cocoa/app_shim/browser_native_widget_window_mac.h"
++#include "content/public/browser/web_contents.h"
+ #include "ui/views/widget/widget.h"
+@@ -53,3 +53,20 @@
+   static_cast<BrowserNativeWidgetWindow*>(ns_window).flechaDragAreasClickable =
+       clickable;
+ }
++
++void SetFlechaFrameInput(views::Widget* widget,
++                         content::WebContents* contents,
++                         int sidebar_width) {
++  if (!widget) {
++    return;
++  }
++  NSWindow* ns_window = widget->GetNativeWindow().GetNativeNSWindow();
++  if (![ns_window isKindOfClass:[BrowserNativeWidgetWindow class]]) {
++    return;
++  }
++  auto* window = static_cast<BrowserNativeWidgetWindow*>(ns_window);
++  window.flechaFrameContentsView =
++      contents ? contents->GetNativeView().GetNativeNSView() : nil;
++  window.flechaFrameHitWidth = sidebar_width;
++  window.flechaFrameTopHeight = kFlechaToolbarHeight;
++}
+--- a/components/remote_cocoa/app_shim/browser_native_widget_window_mac.h
++++ b/components/remote_cocoa/app_shim/browser_native_widget_window_mac.h
+@@ -25,4 +25,10 @@
+ // (see https://crbug.com/373722654)
+ @property(nonatomic)
+     NSTitlebarAccessoryViewController* thinTitlebarViewController;
++// The frame page's native view is above the tab. Hit testing outside the
++// sidebar below the address row must fall through to the tab's native view.
++// A weak reference avoids retaining a replaced renderer view.
++@property(nonatomic, weak) NSView* flechaFrameContentsView;
++@property(nonatomic) CGFloat flechaFrameHitWidth;
++@property(nonatomic) CGFloat flechaFrameTopHeight;
+ @end
+--- a/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
++++ b/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
+@@ -10,4 +10,5 @@
+ #import "base/mac/mac_util.h"
+ #include "base/strings/sys_string_conversions.h"
+ #include "base/threading/thread_restrictions.h"
++#import "components/remote_cocoa/app_shim/browser_native_widget_window_mac.h"
+ #import "content/app_shim_remote_cocoa/web_contents_occlusion_checker_mac.h"
+@@ -153,5 +154,24 @@
+   return self;
+ }
+ 
++- (NSView*)hitTest:(NSPoint)point {
++  // The frame WebContents' native view is above the tab's native view. Let
++  // AppKit hit-test through the transparent part below the address row and
++  // outside the sidebar; overlays and Peek take pointer input everywhere.
++  NSWindow* native_window = self.window;
++  if ([native_window isKindOfClass:[BrowserNativeWidgetWindow class]]) {
++    auto* window = static_cast<BrowserNativeWidgetWindow*>(native_window);
++    if (window.flechaFrameContentsView == self) {
++      NSPoint local = [self convertPoint:point fromView:self.superview];
++      CGFloat y = self.isFlipped ? local.y : NSHeight(self.bounds) - local.y;
++      if (y >= window.flechaFrameTopHeight &&
++          local.x >= window.flechaFrameHitWidth) {
++        return nil;
++      }
++    }
++  }
++  return [super hitTest:point];
++}
++
+ - (void)dealloc {
+   // This probably isn't strictly necessary, but can't hurt.
